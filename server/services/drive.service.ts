@@ -1,0 +1,55 @@
+import { google, drive_v3 } from 'googleapis';
+import stream from 'stream';
+import dotenv from 'dotenv';
+dotenv.config();
+
+const credentials = {
+  client_email: process.env.GOOGLE_SERVICE_ACCOUNT_EMAIL,
+  private_key: process.env.GOOGLE_PRIVATE_KEY?.replace(/\\n/g, '\n'),
+};
+
+const auth = new google.auth.GoogleAuth({
+  credentials,
+  scopes: ['https://www.googleapis.com/auth/drive.file'],
+});
+
+const drive = google.drive({ version: 'v3', auth });
+
+/**
+ * Uploads a PDF to Google Drive in a specific folder.
+ * @param fileBuffer The PDF buffer
+ * @param fileName The name of the file
+ * @param folderId The Google Drive Folder ID
+ * @returns The File ID of the uploaded file
+ */
+export async function uploadPdfToDrive(fileBuffer: Buffer, fileName: string, folderId: string): Promise<string> {
+  const bufferStream = new stream.PassThrough();
+  bufferStream.end(fileBuffer);
+
+  const fileMetadata: drive_v3.Schema$File = {
+    name: fileName,
+    parents: [folderId]
+  };
+
+  const media = {
+    mimeType: 'application/pdf',
+    body: bufferStream,
+  };
+
+  const response = await drive.files.create({
+    requestBody: fileMetadata,
+    media: media,
+    fields: 'id',
+  });
+
+  return response.data.id!;
+}
+
+/**
+ * Generates a public webViewLink for a file.
+ */
+export async function getPdfLink(fileId: string): Promise<string> {
+  // Construct the download link directly using the fileId
+  // This bypasses the need for the Service Account to have API access to files it didn't create
+  return `https://drive.google.com/uc?export=download&id=${fileId}`;
+}
