@@ -1,4 +1,9 @@
-import { google, drive_v3 } from 'googleapis';
+import { drive as driveApi, auth as driveAuth, type drive_v3 } from '@googleapis/drive';
+
+// The full 'googleapis' package is 190MB installed — well over Vercel's 250MB
+// function limit on its own. Only two Drive calls were ever needed, and the
+// scoped @googleapis/drive package covers them in a few MB. Sheets already used
+// the small google-spreadsheet library, so nothing else depended on the bundle.
 import stream from 'stream';
 import dotenv from 'dotenv';
 dotenv.config();
@@ -8,12 +13,12 @@ const credentials = {
   private_key: process.env.GOOGLE_PRIVATE_KEY?.replace(/\\n/g, '\n'),
 };
 
-const auth = new google.auth.GoogleAuth({
+const auth = new driveAuth.GoogleAuth({
   credentials,
   scopes: ['https://www.googleapis.com/auth/drive.file'],
 });
 
-const drive = google.drive({ version: 'v3', auth });
+const drive = driveApi({ version: 'v3', auth });
 
 /**
  * Uploads a PDF to Google Drive in a specific folder.

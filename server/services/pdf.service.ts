@@ -1,20 +1,72 @@
-import puppeteer from 'puppeteer';
+import puppeteer from 'puppeteer-core';
+import chromium from '@sparticuz/chromium';
 import fs from 'fs';
 import path from 'path';
+
+/**
+ * Chrome, two ways.
+ *
+ * puppeteer's own bundled Chrome is ~300MB — larger on its own than the 250MB a
+ * Vercel function is allowed. @sparticuz/chromium is a Chromium stripped down for
+ * Lambda-style environments, which is what a Vercel function is, and it fits.
+ *
+ * Locally there is no Lambda, so it falls back to whatever Chrome is already on
+ * the machine. Set PUPPETEER_EXECUTABLE_PATH if yours lives somewhere unusual.
+ */
+const isServerless = Boolean(
+  process.env.VERCEL || process.env.AWS_LAMBDA_FUNCTION_NAME,
+);
+
+const LOCAL_CHROME_CANDIDATES = [
+  process.env.PUPPETEER_EXECUTABLE_PATH,
+  'C:\\Program Files\\Google\\Chrome\\Application\\chrome.exe',
+  'C:\\Program Files (x86)\\Google\\Chrome\\Application\\chrome.exe',
+  '/usr/bin/google-chrome',
+  '/usr/bin/chromium',
+  '/usr/bin/chromium-browser',
+  '/Applications/Google Chrome.app/Contents/MacOS/Google Chrome',
+].filter(Boolean) as string[];
+
+async function launchBrowser() {
+  if (isServerless) {
+    return puppeteer.launch({
+      args: chromium.args,
+      executablePath: await chromium.executablePath(),
+      headless: true,
+    });
+  }
+
+  const local = LOCAL_CHROME_CANDIDATES.find((p) => fs.existsSync(p));
+  if (!local) {
+    throw new Error(
+      'No local Chrome found for PDF generation. Install Chrome, or set ' +
+        'PUPPETEER_EXECUTABLE_PATH to its location.',
+    );
+  }
+  return puppeteer.launch({
+    executablePath: local,
+    headless: true,
+    args: ['--no-sandbox', '--disable-setuid-sandbox'],
+  });
+}
 
 export async function generatePdfFromHtml(customContent: string, isCancelled: boolean = false): Promise<Buffer> {
   let bgBase64 = '';
   let cancelledBase64 = '';
 
+  // The letterhead is an SVG now — the original was the real institution's
+  // artwork. Both the public/ and dist/ locations are still checked because dev
+  // serves from one and the build output from the other.
+  const LETTERHEAD = 'letterhead-bg.svg';
+
   try {
-    const bgPath = path.join(process.cwd(), 'public', 'letterhead-bg.png');
-    if (fs.existsSync(bgPath)) {
-      bgBase64 = fs.readFileSync(bgPath).toString('base64');
-    } else {
-      const distBgPath = path.join(process.cwd(), 'dist', 'letterhead-bg.png');
-      if (fs.existsSync(distBgPath)) {
-        bgBase64 = fs.readFileSync(distBgPath).toString('base64');
-      }
+    const candidates = [
+      path.join(process.cwd(), 'public', LETTERHEAD),
+      path.join(process.cwd(), 'dist', LETTERHEAD),
+    ];
+    const found = candidates.find((p) => fs.existsSync(p));
+    if (found) {
+      bgBase64 = fs.readFileSync(found).toString('base64');
     }
 
     if (isCancelled) {
@@ -32,7 +84,7 @@ export async function generatePdfFromHtml(customContent: string, isCancelled: bo
     console.error('Failed to load certificate assets', e);
   }
 
-  const bgStyle = bgBase64 ? `background-image: url('data:image/png;base64,${bgBase64}');` : '';
+  const bgStyle = bgBase64 ? `background-image: url('data:image/svg+xml;base64,${bgBase64}');` : '';
 
   // We need to wrap the customContent in a full HTML document with Tailwind CSS and fonts
   const html = `
@@ -95,11 +147,7 @@ export async function generatePdfFromHtml(customContent: string, isCancelled: bo
     </html>
   `;
 
-  // Launch a headless browser using standard puppeteer
-  const browser = await puppeteer.launch({
-    headless: true,
-    args: ['--no-sandbox', '--disable-setuid-sandbox']
-  });
+  const browser = await launchBrowser();
 
   try {
     const page = await browser.newPage();

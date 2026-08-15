@@ -4,7 +4,7 @@ import fs from 'fs';
 import { createServer as createViteServer } from 'vite';
 import helmet from 'helmet';
 import cors from 'cors';
-import { google } from 'googleapis';
+import { drive as googleDrive } from '@googleapis/drive';
 import { JWT } from 'google-auth-library';
 import * as dotenv from 'dotenv';
 dotenv.config();
@@ -41,7 +41,7 @@ import cronRoutes from './routes/cron.routes';
 import activityRoutes from './routes/activity.routes';
 import certificatesRoutes from './routes/certificates.routes';
 
-async function startServer() {
+export async function createApp() {
   const app = express();
   const PORT = parseInt(process.env.PORT || '3000');
 
@@ -152,7 +152,7 @@ async function startServer() {
     try {
       const authClient = getAuthClient();
       if (authClient) {
-        const drive = google.drive({ version: 'v3', auth: authClient });
+        const drive = googleDrive({ version: 'v3', auth: authClient });
         const driveRes = await drive.files.get(
           { fileId: fileId, alt: 'media' },
           { responseType: 'arraybuffer' }
@@ -275,6 +275,22 @@ async function startServer() {
   }));
 
   // 7. Serves SPA client bundle or handles development Vite middleware
+  // Vercel serves the built frontend itself and invokes this app as a function,
+  // so createApp stops here: no Vite middleware, no static handler, no listen().
+  // Everything above — security headers, CORS, rate limits, routes — is shared.
+  return app;
+}
+
+/**
+ * Local bootstrap. Not used on Vercel.
+ *
+ * In dev this attaches Vite's middleware for HMR; in a local production run it
+ * serves the built assets from dist/. Both then listen on a port, which a
+ * serverless function must never do.
+ */
+async function startServer() {
+  const app = await createApp();
+  const PORT = parseInt(process.env.PORT || '3000');
   if (!isProduction) {
     console.log('🚀 Running in DEVELOPMENT mode. Starting Vite middleware...');
     const vite = await createViteServer({
@@ -315,7 +331,12 @@ async function startServer() {
   });
 }
 
-startServer().catch((error) => {
-  console.error('🔴 Critical server startup failure:', error);
-  process.exit(1);
-});
+// Only bootstrap when this file is the entry point. On Vercel it is imported for
+// createApp(), and a stray listen() there would start a server the platform never
+// routes to — and process.exit on failure would kill the function.
+if (!process.env.VERCEL) {
+  startServer().catch((error) => {
+    console.error('🔴 Critical server startup failure:', error);
+    process.exit(1);
+  });
+}

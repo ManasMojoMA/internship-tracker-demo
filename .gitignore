@@ -9,3 +9,6 @@ coverage/
 
 /src/generated/prisma
 certificates_backup_full.json
+
+# Puppeteer downloads a full Chrome here; it must never be committed.
+.cache/
