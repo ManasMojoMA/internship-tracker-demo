@@ -9,13 +9,14 @@
 import { GoogleSpreadsheet } from 'google-spreadsheet';
 import { JWT } from 'google-auth-library';
 import { writeQueue } from '../utils/writeQueue';
+import { googlePrivateKey } from './google-auth';
 
 // ─── Google Sheets Auth (reused from old sheets.service.ts) ──────────────────
 
 function getEnvCredentials() {
   return {
     email: process.env.GOOGLE_SERVICE_ACCOUNT_EMAIL,
-    key: process.env.GOOGLE_PRIVATE_KEY,
+    key: googlePrivateKey(),
     sheetId: process.env.GOOGLE_SHEET_ID,
   };
 }

@@ -3,12 +3,13 @@ import { JWT } from 'google-auth-library';
 import { TTLCache } from '../utils/cache';
 import { writeQueue } from '../utils/writeQueue';
 import crypto from 'crypto';
+import { googlePrivateKey } from './google-auth';
 
 // Read credentials lazily (NOT at module load time, because dotenv may not have run yet)
 function getEnvCredentials() {
   return {
     email: process.env.GOOGLE_SERVICE_ACCOUNT_EMAIL,
-    key: process.env.GOOGLE_PRIVATE_KEY,
+    key: googlePrivateKey(),
     sheetId: process.env.GOOGLE_SHEET_ID,
   };
 }

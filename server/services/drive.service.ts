@@ -1,4 +1,5 @@
 import { drive as driveApi, auth as driveAuth, type drive_v3 } from '@googleapis/drive';
+import { googlePrivateKey } from './google-auth';
 
 // The full 'googleapis' package is 190MB installed — well over Vercel's 250MB
 // function limit on its own. Only two Drive calls were ever needed, and the
@@ -10,7 +11,7 @@ dotenv.config();
 
 const credentials = {
   client_email: process.env.GOOGLE_SERVICE_ACCOUNT_EMAIL,
-  private_key: process.env.GOOGLE_PRIVATE_KEY?.replace(/\\n/g, '\n'),
+  private_key: googlePrivateKey()?.replace(/\\n/g, '\n'),
 };
 
 const auth = new driveAuth.GoogleAuth({
