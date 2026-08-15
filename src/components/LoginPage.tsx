@@ -2,6 +2,7 @@ import React, { useState } from 'react';
 import { useNavigate, Link } from 'react-router-dom';
 import { useAuth } from '../contexts/AuthContext';
 import { Button } from './ui';
+import { DEMO_MODE, DEMO_ROLES } from '../config/app';
 
 export default function LoginPage() {
   const navigate = useNavigate();
@@ -13,6 +14,35 @@ export default function LoginPage() {
   const [loading, setLoading] = useState(false);
   const [showPassword, setShowPassword] = useState(false);
   const [loginType, setLoginType] = useState<'student' | 'institutional'>('student');
+  /** Which role button is mid-sign-in, so only that one shows a spinner. */
+  const [demoLoading, setDemoLoading] = useState<string | null>(null);
+
+  /** One-click entry as a given role, using the same login path as the form. */
+  const handleDemoLogin = async (roleKey: string) => {
+    const role = DEMO_ROLES.find((r) => r.key === roleKey);
+    if (!role) return;
+
+    setDemoLoading(roleKey);
+    setError('');
+    try {
+      const res = await login({
+        emailOrRollNo: role.email,
+        password: role.password,
+        rememberMe: false,
+      });
+      if (res.success) {
+        navigate('/dashboard');
+        return;
+      }
+      // Never surface the server's message here: it distinguishes "no such user"
+      // from "wrong password", which is free reconnaissance on a public login.
+      setError('Could not open the demo account. Please try another role.');
+    } catch {
+      setError('Could not open the demo account. Please try another role.');
+    } finally {
+      setDemoLoading(null);
+    }
+  };
 
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
@@ -181,7 +211,45 @@ export default function LoginPage() {
           </Button>
         </form>
 
-        {loginType === 'student' && (
+        {/* One button per role. This app has four that see genuinely different
+            things — a student files a weekly log, a mentor signs it off, a
+            manager rates the intern, an admin issues the certificate — so a
+            single shared login would show a quarter of the product. Nothing is
+            published; the buttons sign in behind the scenes. */}
+        {DEMO_MODE && DEMO_ROLES.length > 0 && (
+          <div className="mt-8 pt-6 border-t border-gray-100">
+            <p className="text-xs font-bold text-gray-500 text-center mb-3">
+              Just looking around? Pick a role.
+            </p>
+            <div className="grid gap-2">
+              {DEMO_ROLES.map((role) => (
+                <button
+                  key={role.key}
+                  type="button"
+                  onClick={() => handleDemoLogin(role.key)}
+                  disabled={demoLoading !== null || loading}
+                  className="w-full text-left rounded-lg border border-gray-200 px-3 py-2.5 transition-all hover:border-[#B21B1C] hover:shadow-sm disabled:opacity-50 disabled:cursor-not-allowed"
+                >
+                  <span className="flex items-center justify-between gap-2">
+                    <span className="min-w-0">
+                      <span className="block text-sm font-bold text-gray-900">{role.label}</span>
+                      <span className="block text-[11px] text-gray-500 leading-snug mt-0.5">{role.blurb}</span>
+                    </span>
+                    {demoLoading === role.key && (
+                      <span className="shrink-0 h-3.5 w-3.5 rounded-full border-2 border-[#B21B1C] border-t-transparent animate-spin" />
+                    )}
+                  </span>
+                </button>
+              ))}
+            </div>
+            <p className="mt-3 text-[11px] text-gray-500 text-center leading-relaxed">
+              Every record behind these accounts is invented. Edit and delete whatever
+              you like — account management is the only thing switched off.
+            </p>
+          </div>
+        )}
+
+        {loginType === 'student' && !DEMO_MODE && (
           <div className="mt-8 pt-6 border-t border-gray-100 text-center">
             <p className="text-xs font-bold text-gray-500">
               Don't have a student account?{' '}

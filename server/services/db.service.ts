@@ -1,12 +1,21 @@
 /**
- * db.service.ts — Primary data-access layer backed by Supabase PostgreSQL via Prisma.
+ * db.service.ts — Primary data-access layer backed by PostgreSQL via Prisma.
  *
  * Every public function signature mirrors the old sheets.service.ts so that
  * route files can swap imports with zero logic changes.
  *
  * After each successful write, a background job is queued to mirror the data
  * to Google Sheets for reporting / visualisation (see sheets-sync.service.ts).
+ * That mirror is optional — an unconfigured Google credential disables it and
+ * nothing else.
  */
+
+// Loaded here rather than relying on server/index.ts. ES module imports are
+// hoisted, so this file's top-level code runs BEFORE index.ts calls
+// dotenv.config() — which left connectionString undefined, pg quietly defaulting
+// to a local socket, and every query failing ECONNREFUSED against a database
+// that was perfectly healthy.
+import 'dotenv/config';
 
 import { PrismaClient } from '@prisma/client';
 import { PrismaPg } from '@prisma/adapter-pg';
@@ -17,6 +26,12 @@ import { syncToSheet, syncDeleteToSheet } from './sheets-sync.service';
 // ─── Prisma Singleton ─────────────────────────────────────────────────────────
 
 const connectionString = process.env.DATABASE_URL;
+if (!connectionString) {
+  throw new Error(
+    'DATABASE_URL is not set. Refusing to fall back to pg\'s default local ' +
+      'socket, which fails later and a long way from the cause.',
+  );
+}
 const pool = new Pool({ connectionString });
 const adapter = new PrismaPg(pool);
 const prisma = new PrismaClient({ adapter });

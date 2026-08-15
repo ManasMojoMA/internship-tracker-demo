@@ -1,4 +1,5 @@
 import { Router, Request, Response } from 'express';
+import { blockInDemo } from '../middleware/demo-guard';
 import { AuthenticatedRequest, authenticate } from '../middleware/auth';
 import { authorize } from '../middleware/rbac';
 import {
@@ -482,7 +483,7 @@ router.post('/resend-verification', async (req: AuthenticatedRequest, res: Respo
 });
 
 // POST onboard a new faculty member
-router.post('/faculty', async (req: AuthenticatedRequest, res: Response) => {
+router.post('/faculty', blockInDemo('Creating faculty accounts'), async (req: AuthenticatedRequest, res: Response) => {
   try {
     const { name, email, contactNumber, phone, specialisation } = req.body;
     const finalContact = contactNumber || phone;
@@ -645,7 +646,7 @@ router.get('/admins', authorize('master_admin'), async (req: AuthenticatedReques
 });
 
 // POST create new admin account
-router.post('/admins', authorize('master_admin'), async (req: AuthenticatedRequest, res: Response) => {
+router.post('/admins', authorize('master_admin'), blockInDemo('Creating admin accounts'), async (req: AuthenticatedRequest, res: Response) => {
   try {
     const { name, displayName, email, password, role } = req.body;
     const finalName = name || displayName;
@@ -697,7 +698,7 @@ router.post('/admins', authorize('master_admin'), async (req: AuthenticatedReque
 });
 
 // DELETE delete/revoke admin account
-router.delete('/admins/:id', authorize('master_admin'), async (req: AuthenticatedRequest, res: Response) => {
+router.delete('/admins/:id', authorize('master_admin'), blockInDemo('Deleting accounts'), async (req: AuthenticatedRequest, res: Response) => {
   try {
     const targetAdminId = req.params.id;
     const currentAdminId = req.user?.userId;

@@ -1,4 +1,5 @@
 import { Router, Request, Response } from 'express';
+import { blockInDemo } from '../middleware/demo-guard';
 import crypto from 'crypto';
 import {
   validateRegistrationData,
@@ -43,7 +44,7 @@ import { authenticate, AuthenticatedRequest } from '../middleware/auth';
 const router = Router();
 
 // Student registration
-router.post('/register', authLimiter, async (req: Request, res: Response) => {
+router.post('/register', authLimiter, blockInDemo('Creating an account'), async (req: Request, res: Response) => {
   try {
     const data = req.body;
 

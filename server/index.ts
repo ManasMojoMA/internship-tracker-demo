@@ -21,12 +21,40 @@ for (const key of SENSITIVE_KEYS) {
   }
 }
 
-const CRITICAL_VARS = ['GOOGLE_SERVICE_ACCOUNT_EMAIL', 'GOOGLE_PRIVATE_KEY', 'GOOGLE_SHEET_ID', 'JWT_SECRET', 'ADMIN_EMAIL', 'ADMIN_PASSWORD'];
+/**
+ * Genuinely required. Without these the app cannot serve a single request, so
+ * failing at startup is right — a server that boots and then 500s on every call
+ * is harder to diagnose than one that refuses to start.
+ */
+const CRITICAL_VARS = ['JWT_SECRET', 'DATABASE_URL'];
 for (const varName of CRITICAL_VARS) {
   if (!process.env[varName]) {
     console.error(`🔴 Critical environment variable ${varName} is missing. Exiting.`);
     process.exit(1);
   }
+}
+
+/**
+ * Optional integrations.
+ *
+ * GOOGLE_* used to sit in the list above, which meant the entire portal —
+ * students, weekly logs, mentor sign-off, evaluations, certificates — refused to
+ * boot because an optional Drive and Sheets mirror was unconfigured. That is the
+ * wrong dependency direction: the reporting mirror should degrade, not take the
+ * product down with it.
+ *
+ * The Google-backed features check isGoogleSheetsConfigured() before running, so
+ * an unset credential now costs you those features and nothing else. Warn loudly
+ * once at startup so it is never a silent surprise.
+ */
+const OPTIONAL_VARS = ['GOOGLE_SERVICE_ACCOUNT_EMAIL', 'GOOGLE_PRIVATE_KEY', 'GOOGLE_SHEET_ID'];
+const missingOptional = OPTIONAL_VARS.filter((v) => !process.env[v]);
+if (missingOptional.length) {
+  console.warn(
+    `⚠️  Google integration disabled — missing ${missingOptional.join(', ')}. ` +
+      `Certificates fall back to database storage and the Sheets mirror is off. ` +
+      `Everything else works normally.`,
+  );
 }
 
 import { initializeSheets, isGoogleSheetsConfigured } from './services/db.service';
