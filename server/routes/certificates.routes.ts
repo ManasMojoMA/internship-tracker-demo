@@ -7,6 +7,21 @@ import { generatePdfFromHtml } from '../services/pdf.service';
 
 const router = Router();
 
+/**
+ * Which Drive folder a certificate type belongs in.
+ *
+ * These were three hardcoded IDs pointing at the original institution's Drive —
+ * so a demo deployment would have written its invented certificates straight
+ * into the real folders. Env-driven now, falling back to the main folder when a
+ * type-specific one is unset.
+ */
+function driveFolderFor(type: string): string {
+  const main = process.env.GOOGLE_DRIVE_FOLDER_ID ?? '';
+  if (type === 'NOC') return process.env.GOOGLE_DRIVE_NOC_FOLDER_ID || main;
+  if (type === 'LOR') return process.env.GOOGLE_DRIVE_LOR_FOLDER_ID || main;
+  return main;
+}
+
 /*
  * A Supabase client used to be constructed here, with the production project's
  * URL and its SERVICE ROLE key — the credential that bypasses row-level security
@@ -504,7 +519,7 @@ router.put('/:id', async (req, res) => {
         const safeName = (cert.studentName || 'Student').replace(/\s+/g, '_');
         const safeAdm = (cert.admissionNo || 'Adm').replace(/\s+/g, '_');
         const fileName = `${safeName}_${safeAdm}_${cert.type}.pdf`;
-        const folderId = cert.type === 'NOC' ? '1_3wrq0vB3PoSlEB-QvnK3e0E0w7XGyA1' : '1jmUs6g1cjab5n4kQD04MOpHnivU0KDmv';
+        const folderId = driveFolderFor(cert.type);
 
         // Fire and forget the Drive upload to prevent hanging the UI!
         (async () => {
@@ -514,7 +529,8 @@ router.put('/:id', async (req, res) => {
               method: 'POST',
               headers: { 'Content-Type': 'application/json' },
               body: JSON.stringify({
-                action: 'upload',
+                secret: process.env.GOOGLE_APPS_SCRIPT_SECRET,
+              action: 'upload',
                 fileName,
                 fileBase64: returnedPdfBase64,
                 folderId,
@@ -536,7 +552,8 @@ router.put('/:id', async (req, res) => {
                 console.log(`Deleting old Drive file: ${oldDriveId}`);
                 await fetch(process.env.GOOGLE_APPS_SCRIPT_URL as string, {
                   method: 'POST', headers: { 'Content-Type': 'application/json' },
-                  body: JSON.stringify({ action: 'delete', fileId: oldDriveId })
+                  body: JSON.stringify({ secret: process.env.GOOGLE_APPS_SCRIPT_SECRET,
+              action: 'delete', fileId: oldDriveId })
                 }).catch(() => {});
               }
             } else {
@@ -645,7 +662,8 @@ async function shiftCertificatesAfter(deletedSerialNumber: number, count: number
             const oldDriveId = cert.pdfBase64.replace('drive:', '');
             await fetch(process.env.GOOGLE_APPS_SCRIPT_URL as string, {
               method: 'POST', headers: { 'Content-Type': 'application/json' },
-              body: JSON.stringify({ action: 'delete', fileId: oldDriveId })
+              body: JSON.stringify({ secret: process.env.GOOGLE_APPS_SCRIPT_SECRET,
+              action: 'delete', fileId: oldDriveId })
             }).catch(() => {});
           }
 
@@ -653,12 +671,13 @@ async function shiftCertificatesAfter(deletedSerialNumber: number, count: number
           const safeName = (cert.studentName || 'Student').replace(/\s+/g, '_');
           const safeAdm = (cert.admissionNo || 'Adm').replace(/\s+/g, '_');
           const fileName = `${safeName}_${safeAdm}_${cert.type}.pdf`;
-          const folderId = cert.type === 'NOC' ? '1_3wrq0vB3PoSlEB-QvnK3e0E0w7XGyA1' : '1jmUs6g1cjab5n4kQD04MOpHnivU0KDmv';
+          const folderId = driveFolderFor(cert.type);
 
           const response = await fetch(process.env.GOOGLE_APPS_SCRIPT_URL as string, {
             method: 'POST',
             headers: { 'Content-Type': 'application/json' },
             body: JSON.stringify({
+              secret: process.env.GOOGLE_APPS_SCRIPT_SECRET,
               action: 'upload',
               fileName,
               fileBase64: `data:application/pdf;base64,${pdfBuffer.toString('base64')}`,
@@ -713,7 +732,8 @@ router.post('/bulk-delete', async (req, res) => {
       if (cert.pdfBase64 && cert.pdfBase64.startsWith('drive:') && process.env.GOOGLE_APPS_SCRIPT_URL) {
         fetch(process.env.GOOGLE_APPS_SCRIPT_URL, {
           method: 'POST', headers: { 'Content-Type': 'application/json' },
-          body: JSON.stringify({ action: 'delete', fileId: cert.pdfBase64.replace('drive:', '') })
+          body: JSON.stringify({ secret: process.env.GOOGLE_APPS_SCRIPT_SECRET,
+              action: 'delete', fileId: cert.pdfBase64.replace('drive:', '') })
         }).catch(console.error);
       }
     }
@@ -741,7 +761,8 @@ router.delete('/:id', async (req, res) => {
     if (cert && cert.pdfBase64 && cert.pdfBase64.startsWith('drive:') && process.env.GOOGLE_APPS_SCRIPT_URL) {
       fetch(process.env.GOOGLE_APPS_SCRIPT_URL, {
         method: 'POST', headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ action: 'delete', fileId: cert.pdfBase64.replace('drive:', '') })
+        body: JSON.stringify({ secret: process.env.GOOGLE_APPS_SCRIPT_SECRET,
+              action: 'delete', fileId: cert.pdfBase64.replace('drive:', '') })
       }).catch(console.error);
     }
 
@@ -785,9 +806,7 @@ router.post('/:id/email', async (req, res) => {
     // Upload to Google Drive Shared Folder via Apps Script Web App
     let driveFileId: string | null = null;
     try {
-      const NOC_FOLDER_ID = '1_3wrq0vB3PoSlEB-QvnK3e0E0w7XGyA1';
-      const LOR_FOLDER_ID = '1jmUs6g1cjab5n4kQD04MOpHnivU0KDmv';
-      const folderId = cert.type === 'NOC' ? NOC_FOLDER_ID : LOR_FOLDER_ID;
+      const folderId = driveFolderFor(cert.type);
       
       const appsScriptUrl = process.env.GOOGLE_APPS_SCRIPT_URL;
       if (!appsScriptUrl) {
@@ -803,7 +822,8 @@ router.post('/:id/email', async (req, res) => {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({
-          action: 'upload',
+          secret: process.env.GOOGLE_APPS_SCRIPT_SECRET,
+              action: 'upload',
           fileName,
           fileBase64: pdfBase64,
           folderId,

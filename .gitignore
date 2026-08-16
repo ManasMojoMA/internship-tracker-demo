@@ -12,3 +12,6 @@ certificates_backup_full.json
 
 # Puppeteer downloads a full Chrome here; it must never be committed.
 .cache/
+
+# Contains the Apps Script shared secret. The template is Code.example.gs.
+apps-script/Code.gs

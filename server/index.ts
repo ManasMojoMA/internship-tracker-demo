@@ -150,71 +150,10 @@ export async function createApp() {
   }
 
   // 6. Logo gif retrieval and caching (unchanged functionality)
-  let logoCache: Buffer | null = null;
-  app.get('/logo.svg', async (req, res) => {
-    if (logoCache) {
-      res.setHeader('Content-Type', 'image/gif');
-      res.setHeader('Cache-Control', 'public, max-age=86400');
-      return res.send(logoCache);
-    }
-
-    const fileId = '1f39sGu1bBUYtw6WDBzHPG0dH6fZmnsX7';
-
-    // Try public fetch first
-    try {
-      const url = `https://docs.google.com/uc?export=download&id=${fileId}`;
-      const response = await fetch(url);
-      if (response.ok) {
-        const arrayBuffer = await response.arrayBuffer();
-        const buffer = Buffer.from(arrayBuffer);
-        logoCache = buffer;
-        res.setHeader('Content-Type', 'image/gif');
-        res.setHeader('Cache-Control', 'public, max-age=86400');
-        return res.send(buffer);
-      }
-    } catch (err) {
-      console.warn("Public logo fetch failed. Attempting authenticated retrieval:", err);
-    }
-
-    // Try Authenticated Drive API fetch
-    try {
-      const authClient = getAuthClient();
-      if (authClient) {
-        const drive = googleDrive({ version: 'v3', auth: authClient });
-        const driveRes = await drive.files.get(
-          { fileId: fileId, alt: 'media' },
-          { responseType: 'arraybuffer' }
-        );
-        const buffer = Buffer.from(driveRes.data as ArrayBuffer);
-        logoCache = buffer;
-        res.setHeader('Content-Type', 'image/gif');
-        res.setHeader('Cache-Control', 'public, max-age=86400');
-        return res.send(buffer);
-      }
-    } catch (err) {
-      console.error("Authenticated Drive API logo fetch failed:", err);
-    }
-
-    // Local fallback
-    try {
-      const localPath = path.join(process.cwd(), 'public', 'logo.gif');
-      return res.sendFile(localPath);
-    } catch (err) {
-      res.status(404).send('Logo not found');
-    }
-  });
-
-  // Logo png retrieval
-  app.get('/api/logo.svg', (req, res) => {
-    try {
-      const localPath = path.join(process.cwd(), 'public', 'logo.png');
-      res.setHeader('Content-Type', 'image/png');
-      res.setHeader('Cache-Control', 'public, max-age=86400');
-      return res.sendFile(localPath);
-    } catch (err) {
-      res.status(404).send('Logo not found');
-    }
-  });
+  // The logo routes that lived here fetched the institution's logo from Google
+  // Drive by hardcoded file id, then fell back to logo.gif / logo.png — files
+  // deleted during sanitisation. public/logo.svg is served by the static
+  // middleware, so both routes did nothing but shadow it with a dead lookup.
 
   // Health endpoint
   app.get('/api/health', (req, res) => {
