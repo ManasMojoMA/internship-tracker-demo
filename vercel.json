@@ -1,6 +1,6 @@
 {
   "$schema": "https://openapi.vercel.sh/vercel.json",
-  "buildCommand": "prisma generate && vite build && esbuild server/index.ts --bundle --platform=node --format=cjs --packages=external --outfile=api/_server.cjs",
+  "buildCommand": "prisma generate && vite build && esbuild server/index.ts --bundle --platform=node --format=esm --packages=external --outfile=api/_server.mjs",
   "outputDirectory": "dist",
   "functions": {
     "api/index.ts": {
@@ -8,7 +8,13 @@
     }
   },
   "rewrites": [
-    { "source": "/api/(.*)", "destination": "/api" },
-    { "source": "/((?!assets/|scroll_transition/).*)", "destination": "/index.html" }
+    {
+      "source": "/api/(.*)",
+      "destination": "/api"
+    },
+    {
+      "source": "/((?!assets/|scroll_transition/).*)",
+      "destination": "/index.html"
+    }
   ]
 }

@@ -21,3 +21,4 @@ apps-script/Code.gs
 
 # Build artefact — produced by the Vercel buildCommand from server/.
 api/_server.cjs
+api/_server.mjs

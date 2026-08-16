@@ -10,9 +10,11 @@
  * "Cannot find module '/var/task/server/index'": Vercel compiles api/*.ts itself
  * but does not trace an extensionless relative import out of the api directory
  * into the rest of the source tree, so server/ was simply absent from the
- * deployed function. esbuild flattens the whole server into one file during the
+ * deployed function. esbuild flattens the whole server into one ESM file during the
  * build (see the buildCommand in vercel.json), leaving nothing to resolve at
- * runtime.
+ * runtime. ESM rather than CJS because the dependency tree contains ESM-only
+ * packages — vite, and ky by way of google-spreadsheet — which a CJS bundle
+ * cannot require() at all.
  *
  * createApp() is awaited once per cold start and the promise cached, so warm
  * invocations reuse the same app rather than rebuilding every route and
@@ -20,9 +22,7 @@
  */
 import type { IncomingMessage, ServerResponse } from 'http';
 // @ts-expect-error — produced by the build step, so absent from the source tree.
-import server from './_server.cjs';
-
-const { createApp } = server as { createApp: () => Promise<any> };
+import { createApp } from './_server.mjs';
 
 let appPromise: Promise<any> | null = null;
 
