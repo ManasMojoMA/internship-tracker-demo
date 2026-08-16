@@ -15,3 +15,9 @@ certificates_backup_full.json
 
 # Contains the Apps Script shared secret. The template is Code.example.gs.
 apps-script/Code.gs
+
+.vercel
+.env*
+
+# Build artefact — produced by the Vercel buildCommand from server/.
+api/_server.cjs
