@@ -1,7 +1,6 @@
 import express from 'express';
 import path from 'path';
 import fs from 'fs';
-import { createServer as createViteServer } from 'vite';
 import helmet from 'helmet';
 import cors from 'cors';
 import { drive as googleDrive } from '@googleapis/drive';
@@ -260,6 +259,10 @@ async function startServer() {
   const PORT = parseInt(process.env.PORT || '3000');
   if (!isProduction) {
     console.log('🚀 Running in DEVELOPMENT mode. Starting Vite middleware...');
+    // Imported here, not at module scope. Vite is ESM-only and dev-only: at the
+    // top of the file it lands in the production CJS bundle, where require()ing
+    // it throws ERR_REQUIRE_ESM and every API route returns 500.
+    const { createServer: createViteServer } = await import('vite');
     const vite = await createViteServer({
       server: { middlewareMode: true },
       appType: 'spa'
