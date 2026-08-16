@@ -1,4 +1,5 @@
 import React, { useEffect, useState, useRef } from 'react';
+import { ACCOUNT_MANAGEMENT_LOCKED } from '../config/app';
 import { useNavigate } from 'react-router-dom';
 import { Button, Input, Select } from './ui';
 import { useAuth, authFetch } from '../contexts/AuthContext';
@@ -3771,16 +3772,25 @@ function AdminDashboard() {
               <h3 className="text-base font-black text-gray-900 uppercase">Academic Reviewer Onboarding</h3>
               <p className="text-xs font-semibold text-gray-500 mt-0.5">Manage institutional reviewers and assign academic specialisations</p>
             </div>
-            <Button
-              className="px-4 py-2 text-xs bg-[#B21B1C] hover:bg-[#8F1215] text-white flex items-center gap-1.5"
-              onClick={() => setShowAddFacultyModal(true)}
-            >
-              <svg xmlns="http://www.w3.org/2000/svg" width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.5" strokeLinecap="round" strokeLinejoin="round">
-                <line x1="12" y1="5" x2="12" y2="19" />
-                <line x1="5" y1="12" x2="19" y2="12" />
-              </svg>
-              Onboard Reviewer
-            </Button>
+            {/* Onboarding a reviewer creates a faculty login, so it is frozen for
+                the same reason as adding an administrator. Reviewing, allocating
+                and sign-off all stay live — only account creation is off. */}
+            {ACCOUNT_MANAGEMENT_LOCKED ? (
+              <span className="px-3 py-1.5 text-[11px] font-bold uppercase tracking-wider rounded-lg bg-amber-50 border border-amber-200 text-amber-800">
+                Onboarding read-only in demo
+              </span>
+            ) : (
+              <Button
+                className="px-4 py-2 text-xs bg-[#B21B1C] hover:bg-[#8F1215] text-white flex items-center gap-1.5"
+                onClick={() => setShowAddFacultyModal(true)}
+              >
+                <svg xmlns="http://www.w3.org/2000/svg" width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.5" strokeLinecap="round" strokeLinejoin="round">
+                  <line x1="12" y1="5" x2="12" y2="19" />
+                  <line x1="5" y1="12" x2="19" y2="12" />
+                </svg>
+                Onboard Reviewer
+              </Button>
+            )}
           </div>
 
           <div className="flex flex-wrap gap-2 justify-between items-center bg-gray-50 border border-gray-200 p-4 rounded-xl">
@@ -3930,17 +3940,41 @@ function AdminDashboard() {
               <h3 className="text-base font-black text-gray-900 uppercase">System Administrators</h3>
               <p className="text-xs font-semibold text-gray-500 mt-0.5">Manage administrative credentials and revokes</p>
             </div>
-            <Button
-              className="px-4 py-2 text-xs bg-[#B21B1C] hover:bg-[#8F1215] text-white flex items-center gap-1.5"
-              onClick={() => setShowAddAdminModal(true)}
-            >
-              <svg xmlns="http://www.w3.org/2000/svg" width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.5" strokeLinecap="round" strokeLinejoin="round">
-                <line x1="12" y1="5" x2="12" y2="19" />
-                <line x1="5" y1="12" x2="19" y2="12" />
-              </svg>
-              Add Administrator
-            </Button>
+            {/* Hidden in the demo rather than merely refused. The server already
+                returns 403, but offering a button that always fails reads as a
+                broken feature instead of a deliberate limit. */}
+            {ACCOUNT_MANAGEMENT_LOCKED ? (
+              <span className="px-3 py-1.5 text-[11px] font-bold uppercase tracking-wider rounded-lg bg-amber-50 border border-amber-200 text-amber-800">
+                Read-only in demo
+              </span>
+            ) : (
+              <Button
+                className="px-4 py-2 text-xs bg-[#B21B1C] hover:bg-[#8F1215] text-white flex items-center gap-1.5"
+                onClick={() => setShowAddAdminModal(true)}
+              >
+                <svg xmlns="http://www.w3.org/2000/svg" width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.5" strokeLinecap="round" strokeLinejoin="round">
+                  <line x1="12" y1="5" x2="12" y2="19" />
+                  <line x1="5" y1="12" x2="19" y2="12" />
+                </svg>
+                Add Administrator
+              </Button>
+            )}
           </div>
+
+          {ACCOUNT_MANAGEMENT_LOCKED && (
+            <div className="mb-4 rounded-xl border border-amber-200 bg-amber-50 p-4">
+              <p className="text-sm font-bold text-amber-900">
+                Account management is frozen in this demo
+              </p>
+              <p className="mt-1 text-xs text-amber-800 leading-relaxed">
+                The role logins are public, so anyone could otherwise create an
+                administrator under an address they control — which would survive every
+                password rotation — or delete the demo accounts and break the demo for
+                everyone after them. Everything else on this portal is fully editable.
+                In a real deployment this screen works normally.
+              </p>
+            </div>
+          )}
 
           <div className="bg-white border border-gray-200 rounded-xl overflow-hidden shadow-sm">
             <div className="overflow-x-auto">

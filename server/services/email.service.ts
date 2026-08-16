@@ -20,7 +20,27 @@ function cleanBaseUrl(url: string): string {
 }
 
 const APP_URL = cleanBaseUrl(process.env.APP_URL) || 'http://localhost:3000';
-const EMAIL_FROM = cleanEnvValue(process.env.EMAIL_FROM) || 'GU_SOB Internship Portal <noreply.gusob@gmail.com>';
+/**
+ * Sender address. The fallback here used to be a real Gmail account belonging to
+ * the original deployment. Every sanitising pass missed it because it is a
+ * default rather than a configured value, so it would only ever have surfaced
+ * once SMTP was switched on — in the From line of real mail.
+ */
+const EMAIL_FROM =
+  cleanEnvValue(process.env.EMAIL_FROM) || 'Internship Portal <noreply@northbridge.demo>';
+
+/**
+ * Outbound mail is off in the demo, deliberately and separately from SMTP simply
+ * being unconfigured.
+ *
+ * Several screens send to whatever address sits on a record, and a visitor can
+ * edit those records. Left on, this becomes an open relay aimed at any inbox
+ * someone cares to type in. Unset credentials happen to produce the same result
+ * today, but that is an accident of configuration — this is a decision, and it
+ * survives someone later adding SMTP credentials without thinking about it.
+ */
+const DEMO_MODE =
+  process.env.DEMO_MODE === 'true' || process.env.VITE_DEMO_MODE === 'true';
 
 function escapeHtml(unsafe: string): string {
   if (!unsafe) return '';
@@ -605,6 +625,18 @@ export const sendCertificateEmail = async (
   const CERT_EMAIL_HOST = cleanEnvValue(process.env.CERT_EMAIL_HOST) || cleanEnvValue(process.env.EMAIL_HOST);
   const CERT_EMAIL_PORT = parseInt(cleanEnvValue(process.env.CERT_EMAIL_PORT) || cleanEnvValue(process.env.EMAIL_PORT) || '587', 10);
   const CERT_EMAIL_FROM = cleanEnvValue(process.env.CERT_EMAIL_FROM) || cleanEnvValue(process.env.EMAIL_FROM) || 'Northbridge Institute';
+
+  if (DEMO_MODE) {
+    return {
+      success: false,
+      message:
+        'Emailing certificates is disabled in this demo — the address on a record ' +
+        'is editable, so sending would mail real inboxes. The PDF is generated and ' +
+        'downloadable exactly as it would be.',
+      studentSent: false,
+      managerSent: false,
+    };
+  }
 
   if (!CERT_EMAIL_USER || !CERT_EMAIL_PASS || !CERT_EMAIL_HOST) {
     console.error("SMTP credentials are not configured in .env");
