@@ -67,6 +67,17 @@ export default function LandingPage() {
         });
 
         if (!cancelled) {
+          // Too many frames missing for the scrub to show anything. Go straight
+          // to the sign-in panel rather than presenting a tall black rectangle
+          // that scrolls past nothing — which is exactly what a visitor saw when
+          // the frame folder was missing from the build, because every absent
+          // frame fell back to a transparent placeholder and failed invisibly.
+          if (result.degraded) {
+            setLoadingState('playing');
+            setShowAuth(true);
+            return;
+          }
+
           setFrames(result.frames);
           // Brief pause to let the progress bar reach 100% visually
           setTimeout(() => {

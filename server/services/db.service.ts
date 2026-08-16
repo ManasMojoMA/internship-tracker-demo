@@ -22,6 +22,7 @@ import { PrismaPg } from '@prisma/adapter-pg';
 import { Pool } from 'pg';
 import crypto from 'crypto';
 import { syncToSheet, syncDeleteToSheet } from './sheets-sync.service';
+import { googlePrivateKey } from './google-auth';
 
 // ─── Prisma Singleton ─────────────────────────────────────────────────────────
 
@@ -87,7 +88,31 @@ export async function initializeSheets(): Promise<void> {
       });
     }
 
-    console.log('✅ Database initialized successfully (Supabase PostgreSQL).');
+    console.log('✅ Database initialized successfully (PostgreSQL).');
+
+    // Bring the Google Sheet up to structure. The mirror addresses tabs by name
+    // and used to create only Sync_Error_Log, so a fresh Sheet mirrored nothing
+    // while looking like it worked. Non-fatal: an unreachable Sheet must not
+    // stop the portal from serving.
+    if (isGoogleSheetsConfigured()) {
+      try {
+        const { ensureSheetStructure } = await import('./sheet-bootstrap');
+        const { GoogleSpreadsheet } = await import('google-spreadsheet');
+        const { JWT } = await import('google-auth-library');
+        const jwt = new JWT({
+          email: process.env.GOOGLE_SERVICE_ACCOUNT_EMAIL,
+          key: googlePrivateKey(),
+          scopes: ['https://www.googleapis.com/auth/spreadsheets'],
+        });
+        const doc = new GoogleSpreadsheet(process.env.GOOGLE_SHEET_ID as string, jwt);
+        const { created, repaired } = await ensureSheetStructure(doc);
+        if (created.length || repaired.length) {
+          console.log(`📊 Sheet structure updated — created ${created.length}, repaired ${repaired.length}`);
+        }
+      } catch (err) {
+        console.warn('⚠️  Could not verify the Google Sheet structure:', (err as Error).message);
+      }
+    }
   } catch (error) {
     console.error('❌ Failed to initialize database:', error);
     throw error;

@@ -36,6 +36,18 @@ function loadImage(src: string): Promise<HTMLImageElement> {
 export interface PreloadResult {
   frames: HTMLImageElement[];
   totalFrames: number;
+  /** How many frames failed to load. */
+  failed: number;
+  /**
+   * True when too few frames arrived for the animation to mean anything, so the
+   * caller should skip it and show the content instead.
+   *
+   * This exists because of a real failure: the frames were briefly absent from
+   * the build, every one fell back to the 1x1 transparent placeholder below, and
+   * the landing page became a tall black rectangle that scrolled past nothing.
+   * Degrading silently to invisible is worse than not animating at all.
+   */
+  degraded: boolean;
 }
 
 /**
@@ -48,6 +60,7 @@ export async function preloadFrames(
 ): Promise<PreloadResult> {
   const frames: HTMLImageElement[] = new Array(TOTAL_FRAMES);
   let loaded = 0;
+  let failed = 0;
 
   // Build all frame URLs
   const tasks: { index: number; url: string }[] = [];
@@ -84,7 +97,17 @@ export async function preloadFrames(
     await processBatch(batch);
   }
 
-  return { frames, totalFrames: TOTAL_FRAMES };
+  // A handful of gaps is invisible mid-scrub. Most of them missing means the
+  // asset folder is not being served, and animating nothing is not a fallback.
+  const degraded = failed > TOTAL_FRAMES * 0.2;
+  if (failed > 0) {
+    console.warn(
+      `[scroll] ${failed}/${TOTAL_FRAMES} frames failed to load from ${FRAME_BASE_PATH}.` +
+        (degraded ? ' Skipping the scroll animation.' : ''),
+    );
+  }
+
+  return { frames, totalFrames: TOTAL_FRAMES, failed, degraded };
 }
 
 export { TOTAL_FRAMES };

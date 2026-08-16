@@ -6,9 +6,10 @@
  * frame of the sequence with backdrop blur and modern styling.
  */
 
-import React from 'react';
+import React, { useState } from 'react';
 import { useNavigate } from 'react-router-dom';
 import { useAuth } from '../../contexts/AuthContext';
+import { DEMO_MODE, DEMO_ROLES } from '../../config/app';
 
 interface AuthOverlayProps {
   isVisible: boolean;
@@ -16,7 +17,36 @@ interface AuthOverlayProps {
 
 export default function AuthOverlay({ isVisible }: AuthOverlayProps) {
   const navigate = useNavigate();
-  const { user } = useAuth();
+  const { user, login } = useAuth();
+  /** Which role button is mid-sign-in, so only that one shows a spinner. */
+  const [demoLoading, setDemoLoading] = useState<string | null>(null);
+  const [demoError, setDemoError] = useState('');
+
+  const handleDemoLogin = async (roleKey: string) => {
+    const role = DEMO_ROLES.find((r) => r.key === roleKey);
+    if (!role) return;
+
+    setDemoLoading(roleKey);
+    setDemoError('');
+    try {
+      const res = await login({
+        emailOrRollNo: role.email,
+        password: role.password,
+        rememberMe: false,
+      });
+      if (res.success) {
+        navigate('/dashboard');
+        return;
+      }
+      // Deliberately generic: the server distinguishes "no such user" from
+      // "wrong password", which is free reconnaissance on a public login.
+      setDemoError('Could not open that demo account. Try another role.');
+    } catch {
+      setDemoError('Could not open that demo account. Try another role.');
+    } finally {
+      setDemoLoading(null);
+    }
+  };
 
   return (
     <div
@@ -76,18 +106,63 @@ export default function AuthOverlay({ isVisible }: AuthOverlayProps) {
           <div className="space-y-4">
             {!user ? (
               <>
-                <button
-                  onClick={() => navigate('/register')}
-                  className="w-full py-4 rounded-xl font-bold text-white text-sm cursor-pointer
-                    transition-all duration-300 hover:scale-[1.02] active:scale-[0.98]
-                    shadow-lg hover:shadow-xl"
-                  style={{
-                    background: 'linear-gradient(135deg, #B21B1C 0%, #E21C1D 100%)',
-                    boxShadow: '0 4px 20px rgba(178,27,28,0.4)',
-                  }}
-                >
-                  Start Part I: Registration
-                </button>
+                {/* The role buttons belong here, not only on /login. This panel
+                    is the first thing a visitor reaches, and sending them to a
+                    sign-in form for credentials they were never given is the
+                    exact dead end the buttons exist to remove. */}
+                {DEMO_MODE && DEMO_ROLES.length > 0 && (
+                  <div className="space-y-2 pb-2">
+                    <p className="text-[11px] font-bold uppercase tracking-wider text-white/40 text-center">
+                      Explore the demo — pick a role
+                    </p>
+                    {DEMO_ROLES.map((role) => (
+                      <button
+                        key={role.key}
+                        type="button"
+                        onClick={() => handleDemoLogin(role.key)}
+                        disabled={demoLoading !== null}
+                        className="w-full text-left px-4 py-3 rounded-xl cursor-pointer
+                          transition-all duration-300 hover:scale-[1.01] active:scale-[0.99]
+                          bg-white/[0.06] border border-white/[0.12] hover:bg-white/[0.1]
+                          hover:border-white/[0.25] disabled:opacity-40 disabled:cursor-not-allowed"
+                      >
+                        <span className="flex items-center justify-between gap-3">
+                          <span className="min-w-0">
+                            <span className="block text-sm font-bold text-white">{role.label}</span>
+                            <span className="block text-[11px] text-white/50 leading-snug mt-0.5">
+                              {role.blurb}
+                            </span>
+                          </span>
+                          {demoLoading === role.key && (
+                            <span className="shrink-0 h-3.5 w-3.5 rounded-full border-2 border-white/70 border-t-transparent animate-spin" />
+                          )}
+                        </span>
+                      </button>
+                    ))}
+                    {demoError && (
+                      <p className="text-[11px] text-red-300 text-center pt-1">{demoError}</p>
+                    )}
+                    <p className="text-[11px] text-white/40 text-center pt-1 leading-relaxed">
+                      Invented data. Edit and delete freely — only account
+                      management is switched off.
+                    </p>
+                  </div>
+                )}
+
+                {!DEMO_MODE && (
+                  <button
+                    onClick={() => navigate('/register')}
+                    className="w-full py-4 rounded-xl font-bold text-white text-sm cursor-pointer
+                      transition-all duration-300 hover:scale-[1.02] active:scale-[0.98]
+                      shadow-lg hover:shadow-xl"
+                    style={{
+                      background: 'linear-gradient(135deg, #B21B1C 0%, #E21C1D 100%)',
+                      boxShadow: '0 4px 20px rgba(178,27,28,0.4)',
+                    }}
+                  >
+                    Start Part I: Registration
+                  </button>
+                )}
 
                 <button
                   onClick={() => navigate('/login')}
