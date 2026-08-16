@@ -3206,8 +3206,19 @@ function AdminDashboard() {
 
       {/* Tabs */}
       <div className="flex flex-wrap gap-2 mb-8 border-b border-gray-100 pb-4">
+        {/* Every entry below has a render block further down this file. The
+            array had been trimmed to two, which left overview, students,
+            faculty, managers, specialisations, settings and audit fully built
+            but with no button to reach them. */}
         {[
+          { id: 'overview', label: 'Overview', icon: '📊', roles: ['admin', 'master_admin'] },
+          { id: 'students', label: 'Students', icon: '🎓', roles: ['admin', 'master_admin'] },
+          { id: 'faculty', label: 'Faculty', icon: '👨‍🏫', roles: ['admin', 'master_admin'] },
+          { id: 'managers', label: 'Managers', icon: '🏢', roles: ['admin', 'master_admin'] },
           { id: 'certificates', label: 'Certificates', icon: '📄', roles: ['admin', 'master_admin'] },
+          { id: 'specialisations', label: 'Specialisations', icon: '🏷️', roles: ['admin', 'master_admin'] },
+          { id: 'settings', label: 'Settings', icon: '⚙️', roles: ['admin', 'master_admin'] },
+          { id: 'audit', label: 'Audit Log', icon: '🕓', roles: ['admin', 'master_admin'] },
           { id: 'admins', label: 'Admins', icon: '👤', roles: ['master_admin'] }
         ].filter(tab => !tab.roles || tab.roles.includes(user?.role || '')).map((tab) => (
           <button

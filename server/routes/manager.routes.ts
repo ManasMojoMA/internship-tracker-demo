@@ -93,121 +93,68 @@ router.get('/students', async (req: AuthenticatedRequest, res: Response) => {
       return res.status(400).json({ success: false, message: 'Invalid token payload.' });
     }
 
-    const doc = await getDoc();
-    
-    // 1. Find student IDs from Manager_Details sheet
-    const managerSheet = doc.sheetsByTitle['Manager_Details'];
-    const managerRows = await managerSheet.getRows();
-    
-    const mappedStudentIds = managerRows
-      .filter(r => r.get('Manager_Email')?.toLowerCase().trim() === managerEmail)
-      .map(r => r.get('Student_ID'));
+    // Reads Postgres, not the Google Sheet.
+    //
+    // This handler used to pull five whole tabs out of the Sheet on every
+    // request and join them in memory. That is the wrong direction: the Sheet is
+    // a mirror for reporting, written to after the fact, so anything seeded or
+    // written directly to the database was invisible here — which is exactly why
+    // the manager dashboard came up empty. It was also five network round trips
+    // to Google inside a serverless function, subject to Google's rate limits,
+    // to answer a question Postgres can answer with one query.
+    const mappings = await prisma.managerDetail.findMany({
+      where: { managerEmail: { equals: managerEmail, mode: 'insensitive' } },
+      select: { studentId: true },
+    });
 
-    if (mappedStudentIds.length === 0) {
+    const studentIds = mappings.map((m) => m.studentId);
+    if (studentIds.length === 0) {
       return res.json({ success: true, data: [] });
     }
 
+    const [students, hrRows, taskLogs, reviews] = await Promise.all([
+      prisma.student.findMany({ where: { studentId: { in: studentIds } } }),
+      prisma.hRDetail.findMany({ where: { studentId: { in: studentIds } } }),
+      prisma.coreTaskLog.findMany({
+        where: { studentId: { in: studentIds } },
+        orderBy: { reportNumber: 'asc' },
+      }),
+      prisma.performanceReview.findMany({
+        where: { studentId: { in: studentIds } },
+        orderBy: { reportNumber: 'asc' },
+      }),
+    ]);
+
     const dataList = [];
-    const studentsSheet = doc.sheetsByTitle['Students'];
-    const studentRows = await studentsSheet.getRows();
-    const hrSheet = doc.sheetsByTitle['HR_Details'];
-    const hrRows = await hrSheet.getRows();
-    const tasksSheet = doc.sheetsByTitle['Core_Task_Log'];
-    const tasksRows = await tasksSheet.getRows();
-    const reviewsSheet = doc.sheetsByTitle['Performance_Review'];
-    const reviewsRows = await reviewsSheet.getRows();
-
-    for (const studentId of mappedStudentIds) {
-      const studentRow = studentRows.find(r => r.get('Student_ID') === studentId);
-      if (!studentRow) continue;
-
-      const student = {
-        id: studentRow.get('Student_ID'),
-        studentId: studentRow.get('Student_ID'),
-        name: studentRow.get('Name'),
-        rollNo: studentRow.get('Roll_No'),
-        email: studentRow.get('Email'),
-        mobile: studentRow.get('Mobile'),
-        program: studentRow.get('Program'),
-        admissionYear: studentRow.get('Admission_Year'),
-        section: studentRow.get('Section'),
-        specialisation: studentRow.get('Specialisation'),
-        company: studentRow.get('Company'),
-        designation: studentRow.get('Designation'),
-        sourceOfInternship: studentRow.get('Source_Of_Internship'),
-        selfDeclaration: studentRow.get('Self_Declaration') === 'TRUE' || studentRow.get('Self_Declaration') === 'true',
-        offerLetterUrl: studentRow.get('Offer_Letter_URL'),
-        startDate: studentRow.get('Start_Date'),
-        endDate: studentRow.get('End_Date'),
-        reportingFrequency: studentRow.get('Reporting_Frequency'),
-        registrationStatus: studentRow.get('Registration_Status'),
-        assignedFacultyId: studentRow.get('Assigned_Faculty_ID'),
-        submittedAfterDeadline: studentRow.get('Submitted_After_Deadline') === 'Yes' || studentRow.get('Submitted_After_Deadline') === 'true',
-        createdAt: studentRow.get('Created_At'),
-        updatedAt: studentRow.get('Updated_At'),
-        finalSignOff: (studentRow.get('Final_Sign_Off') === 'completed' || studentRow.get('Final_Sign_Off') === 'Completed' || studentRow.get('Final_Sign_Off') === 'Approved') ? 'completed' : 'pending'
-      };
-
-      // Find HR Details
-      const hrRow = hrRows.find(r => r.get('Student_ID') === studentId);
-      const hr = hrRow ? {
-        studentId: hrRow.get('Student_ID'),
-        hrName: hrRow.get('HR_Name'),
-        hrEmail: hrRow.get('HR_Email'),
-        hrPhone: hrRow.get('HR_Phone')
-      } : null;
-
-      // Find Verification Status
-      const verification = await getVerificationStatus(studentId);
-
-      // Find Reports (Task Logs + Reviews)
-      const taskLogs = tasksRows
-        .filter(t => t.get('Student_ID') === studentId)
-        .map(t => ({
-          logId: t.get('Log_ID'),
-          reportNumber: parseInt(t.get('Report_Number')),
-          dateRange: t.get('Date_Range'),
-          taskDetails: t.get('Task_Details'),
-          managerName: t.get('Manager_Name'),
-          submittedAt: t.get('Submitted_At')
-        }));
-
-      const reviews = reviewsRows
-        .filter(pr => pr.get('Student_ID') === studentId)
-        .map(pr => ({
-          reviewId: pr.get('Review_ID'),
-          reportNumber: parseInt(pr.get('Report_Number')),
-          dateRange: pr.get('Date_Range'),
-          reviewDetails: pr.get('Review_Details'),
-          q1OverallPerformance: parseInt(pr.get('Q1_Overall_Performance')),
-          q2LikelyToHire: parseInt(pr.get('Q2_Likely_To_Hire')),
-          q3AreasOfImprovement: pr.get('Q3_Areas_Of_Improvement'),
-          submittedAt: pr.get('Submitted_At')
-        }));
+    for (const student of students) {
+      const hr = hrRows.find((h) => h.studentId === student.studentId) ?? null;
+      const verification = await getVerificationStatus(student.studentId);
 
       dataList.push({
-        student,
+        student: {
+          ...student,
+          id: student.studentId,
+          finalSignOff:
+            String(student.finalSignOff ?? '').toLowerCase() === 'completed' ||
+            String(student.finalSignOff ?? '').toLowerCase() === 'approved'
+              ? 'completed'
+              : 'pending',
+        },
         hr,
         verification,
         reports: {
-          taskLogs,
-          reviews
-        }
+          taskLogs: taskLogs.filter((t) => t.studentId === student.studentId),
+          reviews: reviews.filter((r) => r.studentId === student.studentId),
+        },
       });
     }
 
-    res.json({
-      success: true,
-      data: dataList
-    });
-
+    res.json({ success: true, data: dataList });
   } catch (error: any) {
     console.error('Error fetching manager mapped students:', error);
     res.status(500).json({ success: false, message: 'Failed to retrieve students list.', error: error?.message });
   }
 });
-
-// POST submit task log and performance review
 router.post('/report', async (req: AuthenticatedRequest, res: Response) => {
   try {
     const managerEmail = req.user?.email?.toLowerCase().trim();
